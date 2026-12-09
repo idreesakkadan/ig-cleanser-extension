@@ -20,7 +20,14 @@
     const used = c && c.day === localDayKey(now) ? c.count : 0;
     return Math.max(0, cap - used);
   }
-  const api = { matchTargets, nextDelayMs, localDayKey, bumpCounter, remainingToday };
+  function clampSettings(s) {
+    s = s || {};
+    const minDelaySec = Math.max(20, Number(s.minDelaySec) || 30);
+    const maxDelaySec = Math.max(minDelaySec + 5, Number(s.maxDelaySec) || 70);
+    const dailyCap = Math.min(150, Math.max(1, Math.floor(Number(s.dailyCap)) || 100));
+    return { minDelaySec, maxDelaySec, dailyCap };
+  }
+  const api = { matchTargets, nextDelayMs, localDayKey, bumpCounter, remainingToday, clampSettings };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.IGC = Object.assign(root.IGC || {}, api);
 })(typeof globalThis !== 'undefined' ? globalThis : this);

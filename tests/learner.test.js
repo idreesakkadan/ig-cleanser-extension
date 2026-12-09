@@ -34,3 +34,34 @@ test('uninstall restores the original fetch', async () => {
   off();
   assert.strictEqual(win.fetch, orig);
 });
+
+const tick = () => new Promise(r => setImmediate(r));
+
+test('captures from a FormData body', async () => {
+  const win = fakeWin(); const got = [];
+  installLearner(win, id => got.push(id));
+  const fd = new FormData(); for (const [k, v] of body) fd.append(k, v);
+  await win.fetch('/api/graphql', { method: 'POST', body: fd });
+  assert.deepStrictEqual(got, ['555']);
+});
+test('captures from a Request-like input with the body inside', async () => {
+  const win = fakeWin(); const got = [];
+  installLearner(win, id => got.push(id));
+  await win.fetch({ url: 'https://www.instagram.com/api/graphql', clone() { return { text: async () => body.toString() }; } });
+  await tick();
+  assert.deepStrictEqual(got, ['555']);
+});
+test('captures from XMLHttpRequest and restores it on uninstall', () => {
+  const sent = [];
+  function XHR() {}
+  XHR.prototype.open = function (m, u) { this.u = u; };
+  XHR.prototype.send = function (b) { sent.push(b); };
+  const win = { fetch: async () => 'r', XMLHttpRequest: XHR };
+  const origOpen = XHR.prototype.open, origSend = XHR.prototype.send; const got = [];
+  const off = installLearner(win, id => got.push(id));
+  const x = new XHR(); x.open('POST', '/api/graphql'); x.send(body.toString());
+  assert.deepStrictEqual(got, ['555']);
+  assert.strictEqual(sent.length, 1);
+  off();
+  assert.strictEqual(XHR.prototype.open, origOpen); assert.strictEqual(XHR.prototype.send, origSend);
+});

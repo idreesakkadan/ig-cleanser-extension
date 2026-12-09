@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { matchTargets, nextDelayMs, localDayKey, bumpCounter, remainingToday } = require('../src/core/planner.js');
+const { matchTargets, nextDelayMs, localDayKey, bumpCounter, remainingToday, clampSettings } = require('../src/core/planner.js');
 
 const following = [{ id: '1', username: 'Alice' }, { id: '2', username: 'bob' }];
 
@@ -37,4 +37,10 @@ test('bumpCounter increments same day and restarts on a new day', () => {
   assert.deepStrictEqual(bumpCounter({ day: '2026-12-10', count: 3 }, now), { day: '2026-12-10', count: 4 });
   assert.deepStrictEqual(bumpCounter({ day: '2026-12-09', count: 99 }, now), { day: '2026-12-10', count: 1 });
   assert.deepStrictEqual(bumpCounter(null, now), { day: '2026-12-10', count: 1 });
+});
+
+test('clampSettings enforces a 20s delay floor, max > min, cap 1..150, and fills defaults', () => {
+  assert.deepStrictEqual(clampSettings({ minDelaySec: -10, maxDelaySec: 2, dailyCap: 100000 }), { minDelaySec: 20, maxDelaySec: 25, dailyCap: 150 });
+  assert.deepStrictEqual(clampSettings({}), { minDelaySec: 30, maxDelaySec: 70, dailyCap: 100 });
+  assert.deepStrictEqual(clampSettings({ minDelaySec: 40, maxDelaySec: 90, dailyCap: -5 }), { minDelaySec: 40, maxDelaySec: 90, dailyCap: 1 });
 });

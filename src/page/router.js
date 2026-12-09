@@ -7,6 +7,7 @@
       case 'pause': return void ctx.engine.pause();
       case 'resume': return void ctx.engine.resume();
       case 'stop': return void ctx.engine.stop();
+      case 'getState': return void ctx.engine.emitState();
       case 'hydrate': return void ctx.engine.hydrate(msg.state);
       case 'learnOn': return void ctx.learner.on();
       case 'learnOff': return void ctx.learner.off();

@@ -5,7 +5,7 @@ const { handleCommand } = require('../src/page/router.js');
 function ctx() {
   const calls = [];
   const rec = name => (...a) => { calls.push([name, ...a]); return Promise.resolve(); };
-  return { calls, engine: { dryRun: rec('dryRun'), start: rec('start'), pause: rec('pause'), resume: rec('resume'), stop: rec('stop'), hydrate: rec('hydrate') }, learner: { on: rec('on'), off: rec('off') } };
+  return { calls, engine: { dryRun: rec('dryRun'), start: rec('start'), pause: rec('pause'), resume: rec('resume'), stop: rec('stop'), hydrate: rec('hydrate'), emitState: rec('emitState') }, learner: { on: rec('on'), off: rec('off') } };
 }
 const list = { usernames: ['a'], ids: [] };
 
@@ -36,4 +36,9 @@ test('learnOn and learnOff toggle the learner', async () => {
 test('unknown cmd is ignored without throwing', async () => {
   const c = ctx(); await handleCommand(c, { cmd: 'nope' }); await handleCommand(c, null);
   assert.deepStrictEqual(c.calls, []);
+});
+
+test('getState asks the engine to re-emit its status', async () => {
+  const c = ctx(); await handleCommand(c, { cmd: 'getState' });
+  assert.deepStrictEqual(c.calls, [['emitState']]);
 });

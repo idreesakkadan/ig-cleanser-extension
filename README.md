@@ -13,12 +13,13 @@ Unfollows a list of Instagram accounts from your own logged-in session: paced, c
 3. **Start** (click twice to confirm). Keep the Instagram tab open. Pause/Stop any time.
 4. Progress is saved; reopen and Start again to continue. Done accounts are never repeated.
 
-Defaults: 30-70 s between unfollows, 100 per day (local midnight reset). Every unfollow is verified against your Following list. The run stops on any block, error or unverified result.
+Defaults: 30-70 s between unfollows, 100 per day (local midnight reset). Settings are clamped for safety: delay is never below 20 s and the daily cap never above 150. Every unfollow is verified against your Following list. The run stops on any block, error or unverified result.
 
 ## If it stops with "request id may be stale"
 Instagram changes an internal request id (`doc_id`) now and then. Click **Learn doc_id: off** (turns ON), unfollow one account by hand on instagram.com, and the new id is captured and saved. Turn learn mode off, then Start again.
 
 ## Notes and risks
+- Run it in **one Instagram tab at a time**; two tabs running at once would each keep their own pace and cap.
 - Automation breaks Instagram's terms; at a human pace on your own account the usual consequence is a temporary "Action Blocked". If you see one, stop for 24-48 h.
 - Uses undocumented internals; expect it to need maintenance.
 - Nothing leaves your machine. Tests: `npm test` (Node 20+).

@@ -21,14 +21,17 @@ function makeEnv(o = {}) {
       if (u.pathname === '/') return res(200, '<html>"DTSGInitialData",[],{"token":"dtsg"} "LSD",[],{"token":"lsd"}</html>');
       if (u.pathname.endsWith('/following/') && u.searchParams.has('query')) {
         const q = u.searchParams.get('query').toLowerCase();
-        return res(200, JSON.stringify({ users: [...followed.values()].filter(f => f.username.toLowerCase() === q) }));
+        const list = [...followed.values()].filter(f => f.username.toLowerCase() === q);
+        if (o.verify) return res(200, o.verify(list));
+        return res(200, JSON.stringify({ status: 'ok', users: list }));
       }
       if (u.pathname.endsWith('/following/')) {
         pageReq++;
+        if (o.pageReply) { const r = o.pageReply(pageReq); if (r !== undefined) return res(200, r); }
         if (o.failPage && pageReq === o.failPage) return res(500, 'boom');
         const all = [...followed.values()]; const start = Number(u.searchParams.get('max_id') || 0);
         const slice = all.slice(start, start + pageSize);
-        const body = { users: slice };
+        const body = { status: 'ok', users: slice };
         if (start + pageSize < all.length) body.next_max_id = String(start + pageSize);
         return res(200, JSON.stringify(body));
       }
@@ -164,14 +167,6 @@ test('delays between unfollows stay within bounds and none follow the last one',
   assert.deepStrictEqual(between, [50000, 50000]);
 });
 
-test('pause blocks until resume', async () => {
-  const e = makeEnv({ following: users(1) });
-  e.hooks.pause = () => e.engine.resume();
-  e.engine.pause();
-  const r = await e.engine.start(L(['u1']), S);
-  assert.strictEqual(r.unfollowed, 1);
-  assert.strictEqual(e.sleeps.filter(s => s.kind === 'pause').length, 1);
-});
 
 test('stop ends the run between accounts', async () => {
   const e = makeEnv({ following: users(3) });
@@ -188,4 +183,94 @@ test('setDocId changes the doc_id used in the next graphql body', async () => {
   await e.engine.start(L(['u2']), S);
   assert.strictEqual(new URLSearchParams(e.gql()[1].opts.body).get('doc_id'), '777');
   assert.strictEqual(e.persisted('docId').value, '777');
+});
+
+test('verify reply with status fail is not treated as unfollowed', async () => {
+  const e = makeEnv({ following: users(2), graphql: 'stays', verify: () => '{"status":"fail","message":"Please wait"}' });
+  const r = await e.engine.start(L(['u1', 'u2']), S);
+  assert.deepStrictEqual([r.unfollowed, r.status], [0, 'error']);
+  assert.strictEqual(e.persisted('done'), undefined);
+});
+
+test('verify matches the numeric id even when the username in the reply changed', async () => {
+  const e = makeEnv({ following: users(1), graphql: 'stays', verify: list => JSON.stringify({ status: 'ok', users: list.map(u => ({ ...u, username: 'renamed_' + u.username })) }) });
+  const r = await e.engine.start(L(['u1']), S);
+  assert.deepStrictEqual([r.unfollowed, r.status], [0, 'error']);
+});
+
+test('start while a run is active is rejected and does not double-unfollow', async () => {
+  const e = makeEnv({ following: users(3) });
+  let second;
+  e.hooks.between = () => { e.engine.stop(); second = e.engine.start(L(['u1', 'u2', 'u3']), S); };
+  const first = await e.engine.start(L(['u1', 'u2', 'u3']), S);
+  assert.strictEqual(first.status, 'stopped');
+  assert.strictEqual((await second).status, 'busy');
+  assert.strictEqual(e.gql().length, 1);
+});
+
+test('pause while idle is ignored and the next run is not stuck', async () => {
+  const e = makeEnv({ following: users(1) });
+  e.engine.pause();
+  const r = await e.engine.start(L(['u1']), S);
+  assert.strictEqual(r.unfollowed, 1);
+  assert.strictEqual(e.sleeps.filter(s => s.kind === 'pause').length, 0);
+});
+
+test('pause during a run waits for resume', async () => {
+  const e = makeEnv({ following: users(2) });
+  e.hooks.between = () => { e.engine.pause(); delete e.hooks.between; };
+  e.hooks.pause = () => e.engine.resume();
+  const r = await e.engine.start(L(['u1', 'u2']), S);
+  assert.strictEqual(r.unfollowed, 2);
+  assert.ok(e.sleeps.filter(s => s.kind === 'pause').length >= 1);
+});
+
+test('unsafe settings are clamped: delay floor and cap ceiling', async () => {
+  const e = makeEnv({ following: users(2), rng: () => 0 });
+  await e.engine.start(L(['u1', 'u2']), { minDelaySec: 1, maxDelaySec: 2, dailyCap: 100000 });
+  assert.ok(e.sleeps.filter(s => s.kind === 'between').every(s => s.ms >= 20000));
+  const e2 = makeEnv({ following: users(1) });
+  e2.engine.hydrate({ done: [], counter: { day: '2026-12-10', count: 150 } });
+  const r = await e2.engine.start(L(['u1']), { minDelaySec: 30, maxDelaySec: 70, dailyCap: 100000 });
+  assert.strictEqual(r.status, 'capped');
+});
+
+test('dryRun errors when the Following list is cut off by the page limit', async () => {
+  const e = makeEnv({ following: users(101), pageSize: 1 });
+  const r = await e.engine.dryRun(L(['ghost']));
+  assert.ok(r.error);
+  assert.strictEqual(r.notFollowing, undefined);
+});
+
+test('a Following page without a users array is an error, not an empty page', async () => {
+  const e = makeEnv({ following: users(3), pageReply: n => (n === 1 ? '{"status":"fail"}' : undefined) });
+  const r = await e.engine.dryRun(L(['u1']));
+  assert.ok(r.error);
+  assert.strictEqual(r.notFollowing, undefined);
+});
+
+test('emitState re-emits the live status', async () => {
+  const e = makeEnv({ following: users(1) });
+  e.engine.emitState();
+  assert.strictEqual(e.last('state').status, 'idle');
+  await e.engine.start(L(['u1']), S);
+  e.engine.emitState();
+  assert.strictEqual(e.last('state').status, 'finished');
+});
+
+test('stop interrupts the gap sleep immediately', async () => {
+  const e = makeEnv({ following: users(3) });
+  e.deps.sleep = async (ms, kind) => { e.sleeps.push({ ms, kind }); if (kind === 'between') return new Promise(() => {}); };
+  e.engine = require('../src/page/engine.js').createEngine(e.deps);
+  const run = e.engine.start(L(['u1', 'u2', 'u3']), S);
+  while (!e.sleeps.some(s => s.kind === 'between')) await new Promise(r => setImmediate(r));
+  e.engine.stop();
+  assert.strictEqual((await run).status, 'stopped');
+});
+
+test('hydrate is ignored while a run is active (a stale re-sync must not erase progress)', async () => {
+  const e = makeEnv({ following: users(3) });
+  e.hooks.between = () => e.engine.hydrate({ done: [], counter: null });
+  await e.engine.start(L(['u1', 'u2', 'u3']), S);
+  assert.deepStrictEqual(e.persisted('done').value.sort(), ['1', '2', '3']);
 });

@@ -1,5 +1,6 @@
 (function () {
   const KEYS = ['done', 'counter', 'docId', 'log', 'status'];
+  const PERSIST_KEYS = ['done', 'counter', 'docId'];
   const LOG_CAP = 1000;
   let chain = Promise.resolve();
   const enqueue = fn => (chain = chain.then(fn).catch(() => {}));
@@ -15,7 +16,7 @@
     if (e.source !== window || !e.data || e.data.source !== 'igc-evt') return;
     const evt = e.data.evt;
     if (evt.type === 'ready') hydrate();
-    if (evt.type === 'persist') enqueue(() => chrome.storage.local.set({ [evt.key]: evt.value }));
+    if (evt.type === 'persist' && PERSIST_KEYS.includes(evt.key)) enqueue(() => chrome.storage.local.set({ [evt.key]: evt.value }));
     if (evt.type === 'state') enqueue(() => chrome.storage.local.set({ status: evt.status }));
     if (evt.type === 'log') enqueue(async () => {
       const { log = [] } = await chrome.storage.local.get('log');
@@ -26,7 +27,10 @@
   });
 
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-    if (msg && msg.type === 'igc-cmd') { post(msg.cmd); sendResponse({ ok: true }); return false; }
+    if (msg && msg.type === 'igc-cmd') {
+      if (msg.cmd && msg.cmd.cmd === 'start') hydrate().then(() => post(msg.cmd)); else post(msg.cmd);
+      sendResponse({ ok: true }); return false;
+    }
     if (msg && msg.type === 'panel-hello') { chrome.storage.local.get(KEYS).then(sendResponse); return true; }
     return false;
   });

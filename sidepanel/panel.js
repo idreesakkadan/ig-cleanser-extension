@@ -22,8 +22,8 @@
     chrome.storage.local.set({ listText: $('list').value });
   }
   function settings() {
-    const s = { minDelaySec: Number($('minDelay').value) || 30, maxDelaySec: Number($('maxDelay').value) || 70, dailyCap: Number($('cap').value) || 100 };
-    if (s.maxDelaySec <= s.minDelaySec) s.maxDelaySec = s.minDelaySec + 1;
+    const s = IGC.clampSettings({ minDelaySec: $('minDelay').value, maxDelaySec: $('maxDelay').value, dailyCap: $('cap').value });
+    $('minDelay').value = s.minDelaySec; $('maxDelay').value = s.maxDelaySec; $('cap').value = s.dailyCap;
     chrome.storage.local.set({ settings: s });
     return s;
   }
@@ -68,7 +68,7 @@
     const e = msg.evt;
     if (e.type === 'log') addLog(e.level, e.msg, e.ts);
     if (e.type === 'state') setStatus(e.status);
-    if (e.type === 'progress') $('progress').textContent = `done ${e.done} of ${e.total} (this run), today ${e.today}`;
+    if (e.type === 'progress') $('progress').textContent = `${e.done} unfollowed so far, ${e.today} today`;
   });
   chrome.tabs.onActivated.addListener(findTab);
 
@@ -77,8 +77,9 @@
     if (st.listText) $('list').value = st.listText;
     if (st.settings) { $('minDelay').value = st.settings.minDelaySec; $('maxDelay').value = st.settings.maxDelaySec; $('cap').value = st.settings.dailyCap; }
     (st.log || []).slice(-200).forEach(x => addLog(x.level, x.msg, x.ts));
-    setStatus(st.status === 'running' ? 'idle' : (st.status || 'idle'));
+    setStatus(st.status || 'idle');
     if (st.counter) $('progress').textContent = `saved: ${(st.done || []).length} unfollowed so far, today ${st.counter.count}`;
     updateCounts(); await findTab();
+    if (!(await send({ cmd: 'getState' }))) setStatus('idle');
   })();
 })();

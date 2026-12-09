@@ -4,13 +4,14 @@
     : root.IGC;
 
   function createEngine(deps) {
-    const { matchTargets, nextDelayMs, bumpCounter, remainingToday, buildUnfollowBody, classifyUnfollowResponse, APP_ID, ASBD_ID, FRIENDLY_NAME } = core;
+    const { matchTargets, nextDelayMs, bumpCounter, remainingToday, clampSettings, buildUnfollowBody, classifyUnfollowResponse, APP_ID, ASBD_ID, FRIENDLY_NAME } = core;
     let done = new Set(); let counter = null; let docId = core.DEFAULT_DOC_ID;
     let paused = false; let stopped = false; let tokens = null;
+    let running = false; let status = 'idle'; let wake = null;
 
     const emit = e => deps.emit(e);
     const log = (level, msg) => emit({ type: 'log', level, msg, ts: deps.now().getTime() });
-    const state = status => emit({ type: 'state', status });
+    const state = st => { status = st; emit({ type: 'state', status: st }); };
     const persist = (key, value) => emit({ type: 'persist', key, value });
     const jitter = (a, b) => nextDelayMs(deps.rng, a, b);
 
@@ -42,24 +43,26 @@
 
     async function fetchFollowing(s) {
       const out = []; let maxId = ''; let pages = 0;
-      while (pages < 40) {
+      while (pages < 100) {
         const r = await deps.fetch(`/api/v1/friendships/${s.me}/following/?count=200` + (maxId ? `&max_id=${maxId}` : ''), { headers: s.headers, credentials: 'include' });
         if (!r.ok) throw new Error(`Following list request failed (HTTP ${r.status})`);
         const j = JSON.parse(await r.text());
-        for (const u of j.users || []) out.push({ id: String(u.pk || u.id), username: u.username });
+        if (j.status !== 'ok' || !Array.isArray(j.users)) throw new Error('Following list reply was not valid (Instagram may be rate-limiting or you are logged out)');
+        for (const u of j.users) out.push({ id: String(u.pk || u.id), username: u.username });
         pages++;
-        if (!j.next_max_id) break;
+        if (!j.next_max_id) return out;
         maxId = j.next_max_id;
         await deps.sleep(jitter(1500, 3000), 'page');
       }
-      return out;
+      throw new Error('Following list is too large to read completely (page limit reached); stopping instead of guessing');
     }
 
-    async function stillFollowing(s, username) {
-      const r = await deps.fetch(`/api/v1/friendships/${s.me}/following/?count=12&query=${encodeURIComponent(username)}&search_surface=follow_list_page`, { headers: s.headers, credentials: 'include' });
+    async function stillFollowing(s, username, id) {
+      const r = await deps.fetch(`/api/v1/friendships/${s.me}/following/?count=50&query=${encodeURIComponent(username)}&search_surface=follow_list_page`, { headers: s.headers, credentials: 'include' });
       if (!r.ok) throw new Error(`verification request failed (HTTP ${r.status})`);
       const j = JSON.parse(await r.text());
-      return (j.users || []).some(u => String(u.username).toLowerCase() === username.toLowerCase());
+      if (j.status !== 'ok' || !Array.isArray(j.users)) throw new Error('verification reply was not valid, so the unfollow could not be confirmed');
+      return j.users.some(u => String(u.pk || u.id) === String(id) || String(u.username).toLowerCase() === username.toLowerCase());
     }
 
     async function dryRun(list) {
@@ -83,12 +86,11 @@
       const c = classifyUnfollowResponse(r.status, await r.text());
       if (c.outcome !== 'ok') return c;
       await deps.sleep(jitter(1500, 2500), 'verify');
-      if (await stillFollowing(s, target.username)) return { outcome: 'failed', detail: 'Instagram said OK but you still follow this account (the unfollow request id may be stale: try Learn doc_id)' };
+      if (await stillFollowing(s, target.username, target.id)) return { outcome: 'failed', detail: 'Instagram said OK but you still follow this account (the unfollow request id may be stale: try Learn doc_id)' };
       return { outcome: 'ok', detail: 'verified' };
     }
 
-    async function start(list, settings) {
-      stopped = false;
+    async function run(list, settings) {
       const finish = (unfollowed, status, msg) => { if (msg) log(status === 'error' ? 'error' : 'info', msg); state(status); return { unfollowed, status }; };
       let s, t, todo, total;
       try {
@@ -113,18 +115,24 @@
         log('info', `unfollowed ${target.username} (verified) [${n}/${total}]`);
         if (i < todo.length - 1) {
           if (remainingToday(counter, settings.dailyCap, deps.now()) === 0) return finish(n, 'capped', `Daily cap (${settings.dailyCap}) reached. Come back tomorrow.`);
-          await deps.sleep(jitter(settings.minDelaySec * 1000, settings.maxDelaySec * 1000), 'between');
+          await Promise.race([deps.sleep(jitter(settings.minDelaySec * 1000, settings.maxDelaySec * 1000), 'between'), new Promise(r => { wake = r; })]); wake = null;
         }
       }
       return finish(n, 'finished', `Finished: ${n} unfollowed this run.`);
     }
 
+    async function start(list, settings) {
+      if (running) { log('warn', 'A run is already active. Stop it and wait for it to end before starting again.'); return { unfollowed: 0, status: 'busy' }; }
+      running = true; stopped = false; paused = false;
+      try { return await run(list, clampSettings(settings)); } finally { running = false; wake = null; }
+    }
+
     return {
-      dryRun, start,
-      pause() { paused = true; state('paused'); },
-      resume() { paused = false; state('running'); },
-      stop() { stopped = true; paused = false; },
-      hydrate(st) { done = new Set((st && st.done) || []); counter = (st && st.counter) || null; if (st && st.docId) docId = st.docId; },
+      dryRun, start, emitState() { state(status); },
+      pause() { if (!running) return; paused = true; state('paused'); },
+      resume() { if (!running || !paused) return; paused = false; state('running'); },
+      stop() { stopped = true; paused = false; if (wake) wake(); },
+      hydrate(st) { if (running) return; done = new Set((st && st.done) || []); counter = (st && st.counter) || null; if (st && st.docId) docId = st.docId; },
       setDocId(id) { docId = id; persist('docId', id); log('info', 'doc_id updated to ' + id); },
     };
   }
