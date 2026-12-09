@@ -1,0 +1,15 @@
+body { font: 13px/1.4 system-ui, sans-serif; margin: 10px; color: #1b1b1b; }
+h1 { font-size: 15px; margin: 0 0 8px; }
+label { display: block; margin: 6px 0 2px; }
+textarea { width: 100%; box-sizing: border-box; font: 12px monospace; }
+.row { display: flex; gap: 6px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
+.settings input { width: 56px; }
+button { padding: 5px 10px; cursor: pointer; }
+button.primary { background: #0b57d0; color: #fff; border: 0; border-radius: 4px; }
+button.confirm { background: #b3261e; color: #fff; }
+.muted { color: #666; }
+.notice { background: #fff3cd; padding: 6px 8px; border-radius: 4px; margin-bottom: 8px; }
+.badge { padding: 2px 8px; border-radius: 10px; background: #e0e0e0; }
+.badge.running { background: #c8e6c9; } .badge.error { background: #ffcdd2; } .badge.capped, .badge.paused { background: #ffe0b2; }
+.log { border: 1px solid #ddd; height: 240px; overflow-y: auto; padding: 4px; font: 11px monospace; white-space: pre-wrap; }
+.log .error { color: #b3261e; } .log .warn { color: #8a5a00; }

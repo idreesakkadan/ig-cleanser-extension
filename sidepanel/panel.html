@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>IG Following Cleanser</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <h1>IG Following Cleanser</h1>
+  <div id="notice" class="notice" hidden>Open <b>instagram.com</b> in this window and log in, then reopen this panel.</div>
+
+  <label for="list">Accounts to unfollow (usernames or numeric IDs, one per line or CSV)</label>
+  <textarea id="list" rows="6" placeholder="username1&#10;username2&#10;or paste a CSV with a username column"></textarea>
+  <div class="row"><input type="file" id="file" accept=".csv,.txt"><span id="counts" class="muted"></span></div>
+
+  <div class="row settings">
+    <label>Delay (s) <input id="minDelay" type="number" min="5" value="30"> to <input id="maxDelay" type="number" min="6" value="70"></label>
+    <label>Daily cap <input id="cap" type="number" min="1" value="100"></label>
+  </div>
+
+  <div class="row">
+    <button id="dry">Dry-run</button>
+    <button id="start" class="primary">Start</button>
+    <button id="pause">Pause</button>
+    <button id="stop">Stop</button>
+  </div>
+  <div class="row">
+    <button id="learn">Learn doc_id: off</button>
+    <button id="export">Export log</button>
+  </div>
+
+  <div class="row status"><span id="status" class="badge">idle</span><span id="progress" class="muted"></span></div>
+  <div id="log" class="log"></div>
+  <script src="../src/core/parse-list.js"></script>
+  <script src="panel.js"></script>
+</body>
+</html>
