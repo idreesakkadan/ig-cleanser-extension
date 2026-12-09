@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "IG Following Cleanser",
+  "version": "0.1.0",
+  "description": "Personal tool: unfollow a list of accounts from your own logged-in Instagram, paced and verified.",
+  "permissions": ["storage", "sidePanel"],
+  "host_permissions": ["https://www.instagram.com/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "IG Following Cleanser" },
+  "side_panel": { "default_path": "sidepanel/panel.html" },
+  "content_scripts": [
+    {
+      "matches": ["https://www.instagram.com/*"],
+      "world": "MAIN",
+      "run_at": "document_idle",
+      "js": ["src/core/parse-list.js", "src/core/planner.js", "src/core/protocol.js", "src/page/engine.js", "src/page/learner.js", "src/page/router.js", "src/page/main.js"]
+    },
+    {
+      "matches": ["https://www.instagram.com/*"],
+      "run_at": "document_idle",
+      "js": ["src/content/bridge.js"]
+    }
+  ]
+}
