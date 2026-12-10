@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "IG Following Cleanser",
   "version": "0.1.0",
-  "description": "Personal tool: unfollow a list of accounts from your own logged-in Instagram, paced and verified.",
+  "description": "Unfollow a list of accounts from your own logged-in Instagram, paced and verified.",
   "permissions": ["storage", "sidePanel"],
   "host_permissions": ["https://www.instagram.com/*"],
   "background": { "service_worker": "background.js" },

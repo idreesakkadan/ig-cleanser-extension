@@ -45,6 +45,7 @@
     async function fetchList(s, kind) {
       const label = kind === 'followers' ? 'Followers' : 'Following';
       const out = []; let maxId = ''; let pages = 0;
+      log('info', `Reading your ${label} list…`);
       while (pages < 100) {
         const r = await deps.fetch(`/api/v1/friendships/${s.me}/${kind}/?count=200` + (maxId ? `&max_id=${maxId}` : ''), { headers: s.headers, credentials: 'include' });
         if (!r.ok) throw new Error(`${label} list request failed (HTTP ${r.status})`);
@@ -52,6 +53,7 @@
         if (j.status !== 'ok' || !Array.isArray(j.users)) throw new Error(`${label} list reply was not valid (Instagram may be rate-limiting or you are logged out)`);
         for (const u of j.users) out.push({ id: String(u.pk || u.id), username: u.username, fullName: u.full_name || '', isPrivate: !!u.is_private, verified: !!u.is_verified });
         pages++;
+        log('info', `${label}: ${out.length} read so far`);
         if (!j.next_max_id) return out;
         maxId = j.next_max_id;
         await deps.sleep(jitter(1500, 3000), 'page');

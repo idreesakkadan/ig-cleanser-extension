@@ -3,7 +3,12 @@
   const emit = evt => window.postMessage({ source: 'igc-evt', evt }, '*');
   const log = (level, msg) => emit({ type: 'log', level, msg, ts: Date.now() });
   const engine = IGC.createEngine({
-    fetch: (...a) => window.fetch(...a),
+    fetch: async (url, opts = {}) => {
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 30000);
+      try { return await window.fetch(url, { ...opts, signal: ctl.signal }); }
+      catch (e) { throw new Error(e && e.name === 'AbortError' ? 'Instagram did not answer within 30 s' : (e && e.message) || String(e)); }
+      finally { clearTimeout(t); }
+    },
     getCookie: n => (document.cookie.match(new RegExp('(?:^|; )' + n + '=([^;]+)')) || [])[1],
     getPageHtml: () => document.documentElement.innerHTML,
     requireModule: n => window.require(n),

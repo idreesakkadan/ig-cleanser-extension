@@ -1,6 +1,6 @@
 <p align="center"><img src="icons/icon128.png" alt="IG Following Cleanser logo" width="96"></p>
 
-# IG Following Cleanser (personal Chrome extension)
+# IG Following Cleanser
 
 Unfollows a list of Instagram accounts from your own logged-in session: paced, capped, and verified.
 
@@ -85,6 +85,8 @@ Open **Advanced** on the Select tab for extra tools.
 <img src="docs/screenshots/09-advanced.png" alt="Advanced section with a pasted username list and match result" width="320">
 
 - **Select from a list**: paste usernames, IDs or a CSV (or choose a `.csv`/`.txt` file) and press **Select from list**. Matching accounts you follow are ticked, and the note tells you how many matched.
+- **Work straight from a list**: you don't have to load your accounts first. Press **Dry-run this list** to check how many are still followed, then **Start from this list** (tap twice to confirm).
+- **Pace** and **Daily limit** (max 150) can be set here too, and apply to both routes.
 - **Dry-run**: checks the selected accounts without unfollowing anyone.
 - **Learn doc_id**: see [Troubleshooting](#troubleshooting).
 

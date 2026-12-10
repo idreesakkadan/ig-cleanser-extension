@@ -49,7 +49,13 @@
     if (a.followsBack === false) parts.push("Doesn't follow you back"); else if (a.followsBack === true) parts.push('Follows you');
     return parts.join(' · ') || (a.fullName ? '' : '');
   }
+  function syncAdv() {
+    const sel = $('pace2');
+    if (!sel.options.length) sel.innerHTML = Object.values(H.PACES).map(p => `<option value="${p.id}">${p.label} (${p.min}–${p.max} s)</option>`).join('');
+    sel.value = S.pace; $('cap2').value = S.cap;
+  }
   function renderSelect() {
+    syncAdv();
     const has = S.accounts.length > 0;
     $('empty').hidden = has; $('picker').hidden = !has;
     if (!has) return;
@@ -115,6 +121,8 @@
   };
   $('sel-shown').onclick = () => setSel(s => H.filterAccounts(S.accounts, { filter: S.filter, search: S.search, sel: S.sel }).forEach(a => s.add(a.id)));
   $('sel-clear').onclick = () => setSel(s => s.clear());
+  $('pace2').onchange = e => { S.pace = e.target.value; persistPrefs(); renderSelect(); };
+  $('cap2').onchange = e => { S.cap = IGC.clampSettings({ dailyCap: e.target.value }).dailyCap; persistPrefs(); renderSelect(); };
   $('cap').onchange = e => { S.cap = IGC.clampSettings({ dailyCap: e.target.value }).dailyCap; persistPrefs(); renderSelect(); };
 
   $('start').onclick = async () => {
@@ -146,6 +154,24 @@
     const l = H.parseList($('list-text').value); const names = new Set(l.usernames); const ids = new Set(l.ids); let hit = 0;
     setSel(s => { for (const a of S.accounts) if (names.has(a.username.toLowerCase()) || ids.has(a.id)) { s.add(a.id); hit++; } });
     $('apply-note').textContent = S.accounts.length ? `${hit} of ${l.usernames.length + l.ids.length} matched accounts you follow and were selected.` : 'Load your accounts first.';
+  };
+  // Work straight from a pasted/uploaded list, without loading accounts first
+  const pasted = () => { const l = H.parseList($('list-text').value); return { ids: l.ids, usernames: l.usernames, n: l.ids.length + l.usernames.length }; };
+  $('dry-list').onclick = async () => {
+    const l = pasted(); if (!l.n) { $('list-note').textContent = 'Paste or choose a list first.'; return; }
+    $('list-note').textContent = `Checking ${l.n} accounts against your Following list… see the Technical log on the Run tab.`;
+    await send({ cmd: 'dryRun', list: { ids: l.ids, usernames: l.usernames } });
+  };
+  $('start-list').onclick = async () => {
+    const b = $('start-list'); const l = pasted(); if (active()) return;
+    if (!l.n) { $('list-note').textContent = 'Paste or choose a list first.'; return; }
+    if (!b.classList.contains('confirm')) {
+      b.classList.add('confirm'); b.textContent = `Tap again to unfollow up to ${l.n}`;
+      setTimeout(() => { b.classList.remove('confirm'); b.textContent = 'Start from this list'; }, 6000); return;
+    }
+    b.classList.remove('confirm'); b.textContent = 'Start from this list';
+    S.run = { done: 0, total: l.n, current: '', slowed: false }; banner('');
+    if (await send({ cmd: 'start', list: { ids: l.ids, usernames: l.usernames }, settings: H.paceSettings(S.pace, S.cap) })) showView('run');
   };
   $('dry').onclick = () => send({ cmd: 'dryRun', list: { ids: [...S.sel], usernames: [] } });
   $('learn').onclick = async () => {

@@ -64,3 +64,6 @@ input[type=number]{width:80px}
 .log .error{color:#B3261E}.log .warn{color:#8a5a00}
 .hrow{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid #E6EBEF;min-height:52px}
 @media (prefers-reduced-motion:reduce){#bar-fill{transition:none}}
+.small.confirm{background:#B3261E;color:#fff;border-color:#B3261E}
+
+select{font:inherit;border:1px solid #CBD5DC;border-radius:8px;padding:6px 8px;background:#fff;color:var(--ink)}

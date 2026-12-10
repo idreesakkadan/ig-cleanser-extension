@@ -55,6 +55,10 @@
       <label for="list-text">Paste usernames, IDs or a CSV, then select the ones that match</label>
       <textarea id="list-text" rows="4" placeholder="username1&#10;username2"></textarea>
       <div class="line"><input type="file" id="file" accept=".csv,.txt"><button class="small" id="apply">Select from list</button></div>
+      <div class="line"><label for="pace2">Pace</label><select id="pace2"></select></div>
+      <div class="line"><label for="cap2">Daily limit (max 150)</label><input id="cap2" type="number" min="1" max="150" value="100"></div>
+      <div class="line"><button class="small" id="dry-list">Dry-run this list</button><button class="small" id="start-list">Start from this list</button></div>
+      <div id="list-note" class="muted"></div>
       <div id="apply-note" class="muted"></div>
       <div class="line"><button class="small" id="learn">Learn doc_id: off</button><button class="small" id="dry">Dry-run</button></div>
     </details>
