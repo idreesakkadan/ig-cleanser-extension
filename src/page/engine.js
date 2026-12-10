@@ -8,6 +8,7 @@
     let done = new Set(); let counter = null; let docId = core.DEFAULT_DOC_ID;
     let paused = false; let stopped = false; let tokens = null;
     let running = false; let status = 'idle'; let wake = null;
+    const COOLDOWNS_MS = [15 * 60000, 45 * 60000]; // after throttle #1, #2; a 3rd throttle stops the run
 
     const emit = e => deps.emit(e);
     const log = (level, msg) => emit({ type: 'log', level, msg, ts: deps.now().getTime() });
@@ -100,7 +101,7 @@
         todo = m.matched.filter(x => !done.has(x.id)); total = todo.length;
         log('info', `Starting: ${total} accounts to unfollow (${m.matched.length - total} already done, ${m.notFollowing.length} not followed).`);
       } catch (e) { return finish(0, 'error', 'Cannot start: ' + e.message); }
-      let n = 0;
+      let n = 0; let throttles = 0;
       for (let i = 0; i < todo.length; i++) {
         while (paused && !stopped) await deps.sleep(500, 'pause');
         if (stopped) return finish(n, 'stopped', 'Stopped.');
@@ -108,6 +109,17 @@
         const target = todo[i];
         let res;
         try { res = await unfollowOne(s, t, target); } catch (e) { res = { outcome: 'failed', detail: e.message }; }
+        if (res.outcome === 'throttled') {
+          throttles++;
+          if (throttles > COOLDOWNS_MS.length) return finish(n, 'error', `Stopped at ${target.username}: Instagram kept rate-limiting (${throttles} times). Wait 24-48 hours before running again.`);
+          const mins = COOLDOWNS_MS[throttles - 1] / 60000;
+          log('warn', `Instagram is rate-limiting (${res.detail}). Cooling down for ${mins} min, then retrying ${target.username} at ${throttles + 1}x slower pace. Press Stop to cancel.`);
+          state('cooldown');
+          await Promise.race([deps.sleep(COOLDOWNS_MS[throttles - 1], 'cooldown'), new Promise(r => { wake = r; })]); wake = null;
+          if (stopped) return finish(n, 'stopped', 'Stopped.');
+          state('running');
+          i--; continue;
+        }
         if (res.outcome !== 'ok') return finish(n, 'error', `Stopped at ${target.username}: ${res.detail}`);
         done.add(target.id); counter = bumpCounter(counter, deps.now()); n++;
         persist('done', [...done]); persist('counter', counter);
@@ -115,7 +127,7 @@
         log('info', `unfollowed ${target.username} (verified) [${n}/${total}]`);
         if (i < todo.length - 1) {
           if (remainingToday(counter, settings.dailyCap, deps.now()) === 0) return finish(n, 'capped', `Daily cap (${settings.dailyCap}) reached. Come back tomorrow.`);
-          await Promise.race([deps.sleep(jitter(settings.minDelaySec * 1000, settings.maxDelaySec * 1000), 'between'), new Promise(r => { wake = r; })]); wake = null;
+          await Promise.race([deps.sleep(jitter(settings.minDelaySec * 1000, settings.maxDelaySec * 1000) * (throttles + 1), 'between'), new Promise(r => { wake = r; })]); wake = null;
         }
       }
       return finish(n, 'finished', `Finished: ${n} unfollowed this run.`);

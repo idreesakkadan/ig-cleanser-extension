@@ -15,8 +15,17 @@ test('stripGuard removes the for(;;); prefix', () => {
   assert.strictEqual(P.stripGuard('for (;;);{"a":1}'), '{"a":1}');
   assert.strictEqual(P.stripGuard('{"a":1}'), '{"a":1}');
 });
-test('classify 429 -> blocked', () => {
-  assert.strictEqual(P.classifyUnfollowResponse(429, '{}').outcome, 'blocked');
+test('classify 429 -> throttled (recoverable)', () => {
+  assert.strictEqual(P.classifyUnfollowResponse(429, '{}').outcome, 'throttled');
+});
+test('classify "try again later" / rate limit text -> throttled', () => {
+  assert.strictEqual(P.classifyUnfollowResponse(200, '{"message":"Please try again later"}').outcome, 'throttled');
+  assert.strictEqual(P.classifyUnfollowResponse(200, '{"error":"rate limit"}').outcome, 'throttled');
+});
+test('hard block markers win over throttle markers, even on a 429', () => {
+  assert.strictEqual(P.classifyUnfollowResponse(429, '{"message":"feedback_required"}').outcome, 'blocked');
+  assert.strictEqual(P.classifyUnfollowResponse(200, '{"error":"action_blocked","message":"try again later"}').outcome, 'blocked');
+  assert.strictEqual(P.classifyUnfollowResponse(200, '{"checkpoint_url":"x"}').outcome, 'blocked');
 });
 test('classify feedback_required body -> blocked', () => {
   assert.strictEqual(P.classifyUnfollowResponse(200, '{"error":"feedback_required"}').outcome, 'blocked');

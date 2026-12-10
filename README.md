@@ -15,6 +15,9 @@ Unfollows a list of Instagram accounts from your own logged-in session: paced, c
 
 Defaults: 30-70 s between unfollows, 100 per day (local midnight reset). Settings are clamped for safety: delay is never below 20 s and the daily cap never above 150. Every unfollow is verified against your Following list. The run stops on any block, error or unverified result.
 
+## Rate-limit safeguard
+If Instagram answers with a rate limit (HTTP 429, "try again later"), the run does not stop at once. It cools down (15 min the first time, 45 min the second; status shows `cooldown`), retries the same account, and from then on waits 2x (then 3x) longer between unfollows. A third rate limit stops the run: wait 24-48 h. Hard blocks (`feedback_required`, `checkpoint`, `action_blocked`) always stop the run immediately and are never retried. Keep the tab open during a cooldown; Stop cancels it.
+
 ## If it stops with "request id may be stale"
 Instagram changes an internal request id (`doc_id`) now and then. Click **Learn doc_id: off** (turns ON), unfollow one account by hand on instagram.com, and the new id is captured and saved. Turn learn mode off, then Start again.
 

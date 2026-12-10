@@ -38,7 +38,8 @@ function makeEnv(o = {}) {
       if (u.pathname === '/api/graphql') {
         const mode = typeof o.graphql === 'function' ? o.graphql(gqlReq) : (o.graphql || 'ok'); gqlReq++;
         const id = JSON.parse(new URLSearchParams(opts.body).get('variables')).target_user_id;
-        if (mode === 'blocked') return res(429, '{}');
+        if (mode === 'throttled') return res(429, '{}');
+        if (mode === 'hardblock') return res(200, '{"error":"feedback_required"}');
         if (mode === 'html') return res(200, '<!DOCTYPE html><html></html>');
         if (mode === 'ok') followed.delete(id);
         return res(200, '{"data":{"ok":true}}');
@@ -106,7 +107,7 @@ test('start treats HTML-with-200 as failure, never as unfollowed', async () => {
 });
 
 test('start stops on blocked response; later targets are untouched', async () => {
-  const e = makeEnv({ following: users(3), graphql: i => (i === 0 ? 'ok' : 'blocked') });
+  const e = makeEnv({ following: users(3), graphql: i => (i === 0 ? 'ok' : 'hardblock') });
   const r = await e.engine.start(L(['u1', 'u2', 'u3']), S);
   assert.deepStrictEqual([r.unfollowed, r.status], [1, 'error']);
   assert.deepStrictEqual([...e.followed.keys()].sort(), ['2', '3']);
@@ -273,4 +274,47 @@ test('hydrate is ignored while a run is active (a stale re-sync must not erase p
   e.hooks.between = () => e.engine.hydrate({ done: [], counter: null });
   await e.engine.start(L(['u1', 'u2', 'u3']), S);
   assert.deepStrictEqual(e.persisted('done').value.sort(), ['1', '2', '3']);
+});
+
+test('a throttle triggers a cooldown, then the same account is retried and the run continues', async () => {
+  const e = makeEnv({ following: users(3), graphql: i => (i === 1 ? 'throttled' : 'ok') });
+  const r = await e.engine.start(L(['u1', 'u2', 'u3']), S);
+  assert.deepStrictEqual([r.unfollowed, r.status], [3, 'finished']);
+  assert.strictEqual(e.followed.size, 0);
+  const cd = e.sleeps.filter(s => s.kind === 'cooldown');
+  assert.deepStrictEqual(cd.map(s => s.ms), [15 * 60 * 1000]);
+  assert.ok(e.events.some(x => x.type === 'state' && x.status === 'cooldown'));
+  assert.strictEqual(e.gql().length, 4); // u1, u2 (throttled), u2 retry, u3
+});
+
+test('after a throttle the gaps between unfollows are doubled for the rest of the run', async () => {
+  const e = makeEnv({ following: users(4), rng: () => 0.5, graphql: i => (i === 1 ? 'throttled' : 'ok') });
+  await e.engine.start(L(['u1', 'u2', 'u3', 'u4']), S);
+  const between = e.sleeps.filter(s => s.kind === 'between').map(s => s.ms);
+  assert.deepStrictEqual(between, [50000, 100000, 100000]);
+});
+
+test('second throttle waits 45 min with tripled gaps; a third throttle stops the run', async () => {
+  const e = makeEnv({ following: users(4), rng: () => 0.5, graphql: i => (i === 0 ? 'ok' : i <= 3 ? 'throttled' : 'ok') });
+  const r = await e.engine.start(L(['u1', 'u2', 'u3', 'u4']), S);
+  assert.deepStrictEqual([r.unfollowed, r.status], [1, 'error']);
+  assert.deepStrictEqual(e.sleeps.filter(s => s.kind === 'cooldown').map(s => s.ms), [15 * 60000, 45 * 60000]);
+  assert.ok(e.events.some(x => x.type === 'log' && /24.?48/.test(x.msg)));
+  assert.ok(e.followed.has('2'));
+});
+
+test('a hard block never triggers a cooldown or retry', async () => {
+  const e = makeEnv({ following: users(3), graphql: () => 'hardblock' });
+  const r = await e.engine.start(L(['u1', 'u2', 'u3']), S);
+  assert.deepStrictEqual([r.unfollowed, r.status], [0, 'error']);
+  assert.strictEqual(e.sleeps.filter(s => s.kind === 'cooldown').length, 0);
+  assert.strictEqual(e.gql().length, 1);
+});
+
+test('stop during a cooldown ends the run without retrying', async () => {
+  const e = makeEnv({ following: users(2), graphql: () => 'throttled' });
+  e.hooks.cooldown = () => e.engine.stop();
+  const r = await e.engine.start(L(['u1', 'u2']), S);
+  assert.strictEqual(r.status, 'stopped');
+  assert.strictEqual(e.gql().length, 1);
 });

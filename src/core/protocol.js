@@ -3,7 +3,9 @@
   const APP_ID = '936619743392459';
   const ASBD_ID = '129477';
   const FRIENDLY_NAME = 'usePolarisUnfollowMutation';
-  const BLOCK_RE = /feedback_required|checkpoint|action_blocked|try again later|rate limit/i;
+  // Hard blocks: never retried. Throttles: recoverable by waiting and slowing down.
+  const BLOCK_RE = /feedback_required|checkpoint|action_blocked/i;
+  const THROTTLE_RE = /try again later|rate.?limit|please wait a few minutes|too many requests/i;
 
   function jazoest(dtsg) {
     let s = 0; for (const c of dtsg) s += c.charCodeAt(0);
@@ -13,7 +15,9 @@
 
   function classifyUnfollowResponse(status, text) {
     const body = String(text);
-    if (status === 429 || BLOCK_RE.test(body.slice(0, 2000))) return { outcome: 'blocked', detail: `blocked or rate-limited (status ${status})` };
+    const head = body.slice(0, 2000);
+    if (BLOCK_RE.test(head)) return { outcome: 'blocked', detail: `blocked by Instagram (status ${status})` };
+    if (status === 429 || THROTTLE_RE.test(head)) return { outcome: 'throttled', detail: `rate-limited (status ${status})` };
     let data = null;
     try { data = JSON.parse(stripGuard(body)); } catch (e) {}
     if (status < 200 || status > 299) return { outcome: 'failed', detail: `HTTP ${status}` };
