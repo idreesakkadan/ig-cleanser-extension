@@ -19,6 +19,16 @@ function makeEnv(o = {}) {
       calls.push({ url, opts });
       const u = new URL(url, 'https://www.instagram.com');
       if (u.pathname === '/') return res(200, '<html>"DTSGInitialData",[],{"token":"dtsg"} "LSD",[],{"token":"lsd"}</html>');
+      if (u.pathname.endsWith('/followers/')) {
+        if (o.followersFail) return res(500, 'no');
+        return res(200, JSON.stringify({ status: 'ok', users: o.followers || [] }));
+      }
+      if (u.pathname.includes('/friendships/create/')) {
+        const id = u.pathname.split('/').filter(Boolean).pop();
+        if (o.createMode === 'blocked') return res(400, '{"message":"feedback_required","status":"fail"}');
+        if (o.createMode === 'ok' || o.createMode === undefined) { const f = (o.universe || users(20)).find(x => x.id === id); if (f) followed.set(id, f); return res(200, '{"status":"ok"}'); }
+        return res(200, '{"status":"fail"}');
+      }
       if (u.pathname.endsWith('/following/') && u.searchParams.has('query')) {
         const q = u.searchParams.get('query').toLowerCase();
         const list = [...followed.values()].filter(f => f.username.toLowerCase() === q);
@@ -317,4 +327,69 @@ test('stop during a cooldown ends the run without retrying', async () => {
   const r = await e.engine.start(L(['u1', 'u2']), S);
   assert.strictEqual(r.status, 'stopped');
   assert.strictEqual(e.gql().length, 1);
+});
+
+test('loadAccounts keeps names, private flag and follows-you-back, and emits them', async () => {
+  const following = [{ id: '1', username: 'a', full_name: 'Aa', is_private: true, is_verified: false }, { id: '2', username: 'b', full_name: 'Bb', is_private: false, is_verified: true }];
+  const e = makeEnv({ following, followers: [{ id: '2', username: 'b' }] });
+  const r = await e.engine.loadAccounts();
+  assert.deepStrictEqual(r.accounts, [
+    { id: '1', username: 'a', fullName: 'Aa', isPrivate: true, verified: false, followsBack: false },
+    { id: '2', username: 'b', fullName: 'Bb', isPrivate: false, verified: true, followsBack: true }]);
+  assert.strictEqual(r.followersKnown, true);
+  assert.deepStrictEqual(e.last('accounts').accounts, r.accounts);
+  assert.strictEqual(e.last('state').status, 'idle');
+});
+
+test('loadAccounts still returns the list when Followers cannot be read (followsBack unknown)', async () => {
+  const e = makeEnv({ following: users(2), followersFail: true });
+  const r = await e.engine.loadAccounts();
+  assert.strictEqual(r.followersKnown, false);
+  assert.ok(r.accounts.every(a => a.followsBack === null));
+  assert.ok(e.events.some(x => x.type === 'log' && x.level === 'warn' && /followers/i.test(x.msg)));
+});
+
+test('loadAccounts fails cleanly when the Following list fails', async () => {
+  const e = makeEnv({ following: users(3), pageSize: 2, failPage: 2 });
+  const r = await e.engine.loadAccounts();
+  assert.ok(r.error);
+  assert.strictEqual(e.last('state').status, 'error');
+});
+
+test('start emits current and unfollowed events for each verified account', async () => {
+  const e = makeEnv({ following: users(2) });
+  await e.engine.start(L(['u1', 'u2']), S);
+  assert.deepStrictEqual(e.events.filter(x => x.type === 'current').map(x => [x.username, x.n, x.total]), [['u1', 1, 2], ['u2', 2, 2]]);
+  assert.deepStrictEqual(e.events.filter(x => x.type === 'unfollowed').map(x => [x.id, x.username]), [['1', 'u1'], ['2', 'u2']]);
+});
+
+test('refollow follows again, verifies against the Following list, and frees the id for a later run', async () => {
+  const e = makeEnv({ following: users(2) });
+  await e.engine.start(L(['u1']), S);
+  assert.ok(!e.followed.has('1'));
+  const r = await e.engine.refollow({ id: '1', username: 'u1' });
+  assert.strictEqual(r.ok, true);
+  assert.ok(e.followed.has('1'));
+  assert.deepStrictEqual(e.last('refollowed'), { type: 'refollowed', id: '1', username: 'u1', ok: true, detail: 'followed again (verified)' });
+  assert.ok(!e.persisted('done').value.includes('1'));
+});
+
+test('refollow reports failure when Instagram refuses or the account does not show up', async () => {
+  const e = makeEnv({ following: users(1), createMode: 'fail' });
+  const r = await e.engine.refollow({ id: '9', username: 'zed' });
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(e.last('refollowed').ok, false);
+  const b = makeEnv({ following: users(1), createMode: 'blocked' });
+  assert.strictEqual((await b.engine.refollow({ id: '9', username: 'zed' })).ok, false);
+});
+
+test('refollow is refused while a run is active', async () => {
+  const e = makeEnv({ following: users(2) });
+  e.hooks.between = async () => {};
+  let during;
+  e.hooks.verify = () => { during = e.engine.refollow({ id: '2', username: 'u2' }); };
+  await e.engine.start(L(['u1']), S);
+  const r = await during;
+  assert.strictEqual(r.ok, false);
+  assert.ok(/run is active/i.test(r.detail));
 });

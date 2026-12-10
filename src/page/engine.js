@@ -42,21 +42,23 @@
       return { me, csrf, headers: { 'X-CSRFToken': csrf, 'X-IG-App-ID': APP_ID, 'X-ASBD-ID': ASBD_ID, 'X-Requested-With': 'XMLHttpRequest' } };
     }
 
-    async function fetchFollowing(s) {
+    async function fetchList(s, kind) {
+      const label = kind === 'followers' ? 'Followers' : 'Following';
       const out = []; let maxId = ''; let pages = 0;
       while (pages < 100) {
-        const r = await deps.fetch(`/api/v1/friendships/${s.me}/following/?count=200` + (maxId ? `&max_id=${maxId}` : ''), { headers: s.headers, credentials: 'include' });
-        if (!r.ok) throw new Error(`Following list request failed (HTTP ${r.status})`);
+        const r = await deps.fetch(`/api/v1/friendships/${s.me}/${kind}/?count=200` + (maxId ? `&max_id=${maxId}` : ''), { headers: s.headers, credentials: 'include' });
+        if (!r.ok) throw new Error(`${label} list request failed (HTTP ${r.status})`);
         const j = JSON.parse(await r.text());
-        if (j.status !== 'ok' || !Array.isArray(j.users)) throw new Error('Following list reply was not valid (Instagram may be rate-limiting or you are logged out)');
-        for (const u of j.users) out.push({ id: String(u.pk || u.id), username: u.username });
+        if (j.status !== 'ok' || !Array.isArray(j.users)) throw new Error(`${label} list reply was not valid (Instagram may be rate-limiting or you are logged out)`);
+        for (const u of j.users) out.push({ id: String(u.pk || u.id), username: u.username, fullName: u.full_name || '', isPrivate: !!u.is_private, verified: !!u.is_verified });
         pages++;
         if (!j.next_max_id) return out;
         maxId = j.next_max_id;
         await deps.sleep(jitter(1500, 3000), 'page');
       }
-      throw new Error('Following list is too large to read completely (page limit reached); stopping instead of guessing');
+      throw new Error(`${label} list is too large to read completely (page limit reached); stopping instead of guessing`);
     }
+    const fetchFollowing = s => fetchList(s, 'following');
 
     async function stillFollowing(s, username, id) {
       const r = await deps.fetch(`/api/v1/friendships/${s.me}/following/?count=50&query=${encodeURIComponent(username)}&search_surface=follow_list_page`, { headers: s.headers, credentials: 'include' });
@@ -79,6 +81,42 @@
         log('error', 'Dry-run failed: ' + e.message); state('error');
         return { error: e.message };
       }
+    }
+
+    async function loadAccounts() {
+      if (running) return { error: 'A run is active. Stop it before reloading your list.' };
+      state('loading');
+      let s, following;
+      try { s = session(); following = await fetchFollowing(s); }
+      catch (e) { log('error', 'Could not load your Following list: ' + e.message); state('error'); return { error: e.message }; }
+      let back = null;
+      try { back = new Set((await fetchList(s, 'followers')).map(f => f.id)); }
+      catch (e) { log('warn', `Could not read your Followers list (${e.message}), so "follows you back" is unknown.`); }
+      const accounts = following.map(f => ({ id: f.id, username: f.username, fullName: f.fullName, isPrivate: f.isPrivate, verified: f.verified, followsBack: back ? back.has(f.id) : null }));
+      log('info', `Loaded ${accounts.length} accounts you follow.`);
+      state('idle');
+      emit({ type: 'accounts', accounts, followersKnown: !!back, ts: deps.now().getTime() });
+      return { accounts, followersKnown: !!back };
+    }
+
+    async function refollow(t) {
+      const fail = detail => { log('error', `Could not follow ${t.username} again: ${detail}`); emit({ type: 'refollowed', id: t.id, username: t.username, ok: false, detail }); return { ok: false, detail }; };
+      if (running) return fail('Cannot undo while a run is active. Stop the run first.');
+      try {
+        const s = session();
+        const r = await deps.fetch(`/api/v1/friendships/create/${t.id}/`, { method: 'POST', credentials: 'include', headers: Object.assign({}, s.headers, { 'content-type': 'application/x-www-form-urlencoded' }), body: '' });
+        const text = await r.text();
+        let j = null; try { j = JSON.parse(text); } catch (e) {}
+        if (!r.ok || !j || j.status !== 'ok') return fail(`Instagram refused (HTTP ${r.status})`);
+        await deps.sleep(jitter(1500, 2500), 'verify');
+        if (!(await stillFollowing(s, t.username, t.id))) return fail('Instagram said OK but the account does not show in your Following list');
+      } catch (e) { return fail(e.message); }
+      done.delete(String(t.id)); persist('done', [...done]);
+      counter = bumpCounter(counter, deps.now()); persist('counter', counter);
+      log('info', `followed ${t.username} again (verified)`);
+      const detail = 'followed again (verified)';
+      emit({ type: 'refollowed', id: t.id, username: t.username, ok: true, detail });
+      return { ok: true, detail };
     }
 
     async function unfollowOne(s, t, target) {
@@ -107,6 +145,7 @@
         if (stopped) return finish(n, 'stopped', 'Stopped.');
         if (remainingToday(counter, settings.dailyCap, deps.now()) === 0) return finish(n, 'capped', `Daily cap (${settings.dailyCap}) reached. Come back tomorrow.`);
         const target = todo[i];
+        emit({ type: 'current', username: target.username, n: n + 1, total });
         let res;
         try { res = await unfollowOne(s, t, target); } catch (e) { res = { outcome: 'failed', detail: e.message }; }
         if (res.outcome === 'throttled') {
@@ -123,6 +162,7 @@
         if (res.outcome !== 'ok') return finish(n, 'error', `Stopped at ${target.username}: ${res.detail}`);
         done.add(target.id); counter = bumpCounter(counter, deps.now()); n++;
         persist('done', [...done]); persist('counter', counter);
+        emit({ type: 'unfollowed', id: target.id, username: target.username, ts: deps.now().getTime() });
         emit({ type: 'progress', done: done.size, total, today: counter.count });
         log('info', `unfollowed ${target.username} (verified) [${n}/${total}]`);
         if (i < todo.length - 1) {
@@ -140,7 +180,7 @@
     }
 
     return {
-      dryRun, start, emitState() { state(status); },
+      dryRun, start, loadAccounts, refollow, emitState() { state(status); },
       pause() { if (!running) return; paused = true; state('paused'); },
       resume() { if (!running || !paused) return; paused = false; state('running'); },
       stop() { stopped = true; paused = false; if (wake) wake(); },

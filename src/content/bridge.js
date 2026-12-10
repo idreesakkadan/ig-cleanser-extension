@@ -18,6 +18,16 @@
     if (evt.type === 'ready') hydrate();
     if (evt.type === 'persist' && PERSIST_KEYS.includes(evt.key)) enqueue(() => chrome.storage.local.set({ [evt.key]: evt.value }));
     if (evt.type === 'state') enqueue(() => chrome.storage.local.set({ status: evt.status }));
+    if (evt.type === 'unfollowed') enqueue(async () => {
+      const { history = [] } = await chrome.storage.local.get('history');
+      history.push({ id: evt.id, username: evt.username, ts: evt.ts, undone: false });
+      await chrome.storage.local.set({ history: history.slice(-5000) });
+    });
+    if (evt.type === 'refollowed' && evt.ok) enqueue(async () => {
+      const { history = [] } = await chrome.storage.local.get('history');
+      for (let i = history.length - 1; i >= 0; i--) if (history[i].id === evt.id && !history[i].undone) { history[i].undone = true; break; }
+      await chrome.storage.local.set({ history });
+    });
     if (evt.type === 'log') enqueue(async () => {
       const { log = [] } = await chrome.storage.local.get('log');
       log.push({ level: evt.level, msg: evt.msg, ts: evt.ts });

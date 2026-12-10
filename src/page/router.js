@@ -3,6 +3,8 @@
     if (!msg || typeof msg.cmd !== 'string') return;
     switch (msg.cmd) {
       case 'dryRun': return void (await ctx.engine.dryRun(msg.list));
+      case 'loadAccounts': return void (await ctx.engine.loadAccounts());
+      case 'refollow': return void (await ctx.engine.refollow(msg.target));
       case 'start': return void (await ctx.engine.start(msg.list, msg.settings));
       case 'pause': return void ctx.engine.pause();
       case 'resume': return void ctx.engine.resume();

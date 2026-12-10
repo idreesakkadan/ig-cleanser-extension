@@ -5,7 +5,7 @@ const { handleCommand } = require('../src/page/router.js');
 function ctx() {
   const calls = [];
   const rec = name => (...a) => { calls.push([name, ...a]); return Promise.resolve(); };
-  return { calls, engine: { dryRun: rec('dryRun'), start: rec('start'), pause: rec('pause'), resume: rec('resume'), stop: rec('stop'), hydrate: rec('hydrate'), emitState: rec('emitState') }, learner: { on: rec('on'), off: rec('off') } };
+  return { calls, engine: { dryRun: rec('dryRun'), start: rec('start'), pause: rec('pause'), resume: rec('resume'), stop: rec('stop'), hydrate: rec('hydrate'), emitState: rec('emitState'), loadAccounts: rec('loadAccounts'), refollow: rec('refollow') }, learner: { on: rec('on'), off: rec('off') } };
 }
 const list = { usernames: ['a'], ids: [] };
 
@@ -41,4 +41,10 @@ test('unknown cmd is ignored without throwing', async () => {
 test('getState asks the engine to re-emit its status', async () => {
   const c = ctx(); await handleCommand(c, { cmd: 'getState' });
   assert.deepStrictEqual(c.calls, [['emitState']]);
+});
+
+test('loadAccounts and refollow map to the engine', async () => {
+  const c = ctx(); const target = { id: '1', username: 'a' };
+  await handleCommand(c, { cmd: 'loadAccounts' }); await handleCommand(c, { cmd: 'refollow', target });
+  assert.deepStrictEqual(c.calls, [['loadAccounts'], ['refollow', target]]);
 });

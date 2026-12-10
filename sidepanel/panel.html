@@ -2,37 +2,96 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>IG Following Cleanser</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Following cleanser</title>
   <link rel="stylesheet" href="panel.css">
 </head>
 <body>
-  <h1>IG Following Cleanser</h1>
-  <div id="notice" class="notice" hidden>Open <b>instagram.com</b> in this window and log in, then reopen this panel.</div>
+  <header>
+    <div class="top"><h1>Following cleanser</h1><span id="status" class="pill" role="status">Ready</span></div>
+    <nav class="tabs" role="tablist">
+      <button class="tab on" id="tab-select" data-view="select" role="tab">Select</button>
+      <button class="tab" id="tab-run" data-view="run" role="tab">Run</button>
+      <button class="tab" id="tab-history" data-view="history" role="tab">History <span id="hcount">(0)</span></button>
+    </nav>
+  </header>
 
-  <label for="list">Accounts to unfollow (usernames or numeric IDs, one per line or CSV)</label>
-  <textarea id="list" rows="6" placeholder="username1&#10;username2&#10;or paste a CSV with a username column"></textarea>
-  <div class="row"><input type="file" id="file" accept=".csv,.txt"><span id="counts" class="muted"></span></div>
+  <div id="notice" class="banner warn" hidden>Open <b>instagram.com</b> in this window and log in. This panel works with the tab that is open.</div>
+  <div id="banner" class="banner" role="alert" hidden></div>
 
-  <div class="row settings">
-    <label>Delay (s) <input id="minDelay" type="number" min="5" value="30"> to <input id="maxDelay" type="number" min="6" value="70"></label>
-    <label>Daily cap <input id="cap" type="number" min="1" value="100"></label>
-  </div>
+  <section id="view-select" class="view">
+    <div id="intro" class="card" hidden>
+      <b>How it works</b>
+      <p>Tick the accounts you want to stop following, pick a pace, and press Start. It unfollows one at a time with a pause between each, and checks every one worked. If Instagram pushes back it slows down by itself.</p>
+      <p class="muted">Automating Instagram is against its terms. Use it on your own account, at a gentle pace.</p>
+      <button class="btn sec" id="intro-ok">Got it</button>
+    </div>
 
-  <div class="row">
-    <button id="dry">Dry-run</button>
-    <button id="start" class="primary">Start</button>
-    <button id="pause">Pause</button>
-    <button id="stop">Stop</button>
-  </div>
-  <div class="row">
-    <button id="learn">Learn doc_id: off</button>
-    <button id="export">Export log</button>
-  </div>
+    <div id="empty" class="card center" hidden>
+      <p>Load the list of accounts you follow to start. This reads your Following and Followers lists from the open Instagram tab.</p>
+      <button class="btn pri" id="load">Load my accounts</button>
+    </div>
 
-  <div class="row status"><span id="status" class="badge">idle</span><span id="progress" class="muted"></span></div>
-  <div id="log" class="log"></div>
+    <div id="picker" class="picker" hidden>
+      <div class="tools">
+        <label class="sr" for="search">Search accounts</label>
+        <input id="search" type="search" placeholder="Search accounts you follow" autocomplete="off">
+        <div class="chips" id="chips"></div>
+        <div class="line"><span id="shown" class="muted"></span><span><button class="small" id="sel-shown">Select shown</button> <button class="small" id="sel-clear">Clear</button> <button class="small" id="reload">Reload</button></span></div>
+      </div>
+      <div id="list" class="list"></div>
+      <div class="foot">
+        <div class="label">Pace</div>
+        <div class="segs" id="paces"></div>
+        <div id="pace-note" class="muted"></div>
+        <div class="line"><label for="cap">Daily limit</label><input id="cap" type="number" min="1" max="150" value="100"></div>
+        <button class="btn pri" id="start">Start unfollowing</button>
+        <div id="eta" class="muted center"></div>
+      </div>
+    </div>
+
+    <details class="adv">
+      <summary>Advanced</summary>
+      <label for="list-text">Paste usernames, IDs or a CSV, then select the ones that match</label>
+      <textarea id="list-text" rows="4" placeholder="username1&#10;username2"></textarea>
+      <div class="line"><input type="file" id="file" accept=".csv,.txt"><button class="small" id="apply">Select from list</button></div>
+      <div id="apply-note" class="muted"></div>
+      <div class="line"><button class="small" id="learn">Learn doc_id: off</button><button class="small" id="dry">Dry-run</button></div>
+    </details>
+  </section>
+
+  <section id="view-run" class="view" hidden>
+    <div class="card">
+      <div class="big"><span id="done-n">0</span><span class="muted"> of <span id="total-n">0</span> unfollowed</span></div>
+      <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="bar"><div id="bar-fill"></div></div>
+      <div id="run-line"></div>
+    </div>
+    <div id="cool" class="banner warn" hidden><b>Instagram asked us to slow down.</b> Waiting, then continuing at half speed. Nothing is skipped. Press Stop to cancel.</div>
+    <div id="finished" class="banner ok" hidden></div>
+    <div class="actions">
+      <button class="btn sec" id="pause">Pause</button>
+      <button class="btn sec" id="stop">Stop</button>
+      <button class="btn pri" id="again" hidden>Choose more accounts</button>
+    </div>
+    <div class="card">
+      <div class="label">Safety</div>
+      <div class="kv"><span>Check each unfollow worked</span><b>On</b></div>
+      <div class="kv"><span>Slow down if rate-limited</span><b id="sf-slow">On</b></div>
+      <div class="kv"><span>Stop on any account block</span><b>On</b></div>
+      <div class="kv"><span>Daily limit</span><b id="sf-cap">100</b></div>
+    </div>
+    <details class="adv"><summary>Technical log</summary><div id="log" class="log"></div><button class="small" id="export-log">Export log</button></details>
+  </section>
+
+  <section id="view-history" class="view" hidden>
+    <div class="line pad"><span id="h-sum" class="muted"></span><button class="small" id="export">Export CSV</button></div>
+    <div id="h-list" class="list"></div>
+    <p class="muted pad">Undo follows the account again. It is one extra request and counts toward your daily limit.</p>
+  </section>
+
   <script src="../src/core/parse-list.js"></script>
   <script src="../src/core/planner.js"></script>
+  <script src="../src/core/ui-helpers.js"></script>
   <script src="panel.js"></script>
 </body>
 </html>
