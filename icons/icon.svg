@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <rect width="128" height="128" rx="28" fill="#0F766E"/>
+  <!-- person -->
+  <circle cx="46" cy="36" r="15" fill="#fff"/>
+  <path d="M16 80c0-16 13-28 30-28s30 12 30 28z" fill="#fff"/>
+  <!-- broom sweeping them out of the list -->
+  <g transform="translate(80 84) rotate(40)">
+    <rect x="-3.5" y="-62" width="7" height="46" rx="3.5" fill="#99F6E4"/>
+    <path d="M-15 -18h30l9 40a6 6 0 0 1-6 7h-36a6 6 0 0 1-6-7z" fill="#fff"/>
+    <path d="M-7 -4v26M0 -4v26M7 -4v26" stroke="#0F766E" stroke-width="3" stroke-linecap="round"/>
+  </g>
+</svg>

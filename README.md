@@ -1,3 +1,5 @@
+<p align="center"><img src="icons/icon128.png" alt="IG Following Cleanser logo" width="96"></p>
+
 # IG Following Cleanser (personal Chrome extension)
 
 Unfollows a list of Instagram accounts from your own logged-in session: paced, capped, and verified.
