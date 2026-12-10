@@ -31,7 +31,7 @@ test('bad tokens go to invalid', () => {
   assert.strictEqual(r.invalid.length, 2);
 });
 test('parses the real dry-run file', () => {
-  const text = fs.readFileSync(path.join(__dirname, '../../unfollow_dry_run.csv'), 'utf8');
+  const text = fs.readFileSync(path.join(__dirname, '../../ig-data/unfollow_dry_run.csv'), 'utf8');
   const r = parseList(text);
   assert.strictEqual(r.usernames.length, 233);
   assert.strictEqual(r.invalid.length, 0);
